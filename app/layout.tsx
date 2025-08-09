@@ -9,8 +9,8 @@ import { SessionProvider } from 'next-auth/react';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://chat.arcade.dev'),
-  title: 'Arcade GPT',
-  description: 'Arcade GPT',
+  title: 'Keli AI',
+  description: 'Ai Executive Assistant',
 };
 
 export const viewport = {

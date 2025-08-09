@@ -22,10 +22,10 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import SlackIcon from '@/components/icons/slack';
-import type { ToolInvocation } from 'ai';
+import type { ToolUIPart } from 'ai';
 import { useToolExecutionApi } from '@/lib/arcade/hooks/use-tool-execution-api';
 type SlackSendDmToUserProps = {
-  toolInvocation: ToolInvocation;
+  toolInvocation: ToolUIPart;
   addToolResult: ({
     toolCallId,
     result,
@@ -48,15 +48,15 @@ export const SlackSendDmToUser = ({
   toolInvocation,
   addToolResult,
 }: SlackSendDmToUserProps) => {
-  const { args } = toolInvocation;
+  const args = 'args' in toolInvocation ? toolInvocation.args : {};
 
   const { executeTool } = useToolExecutionApi();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      user_name: args.user_name,
-      message: args.message,
+      user_name: (args as any)?.user_name || '',
+      message: (args as any)?.message || '',
     },
   });
 

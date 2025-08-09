@@ -1,4 +1,4 @@
-import type { ToolInvocation } from 'ai';
+import type { ToolUIPart } from 'ai';
 import { Card, CardContent } from './ui/card';
 import { getAuthProviderByToolkitId } from '@/lib/arcade/auth-providers';
 import { LockIcon, Loader2 } from 'lucide-react';
@@ -7,13 +7,14 @@ import { getToolkitNameByOpenAIToolName } from '@/lib/arcade/utils';
 export const ToolArcadeAuthorizationLoading = ({
   toolInvocation,
 }: {
-  toolInvocation: ToolInvocation;
+  toolInvocation: ToolUIPart;
 }) => {
-  const { args } = toolInvocation;
+  const args = 'args' in toolInvocation ? toolInvocation.args : {};
+  const toolName = 'toolName' in toolInvocation ? (toolInvocation.toolName as string) : '';
   const authProvider = getAuthProviderByToolkitId(
-    getToolkitNameByOpenAIToolName(toolInvocation.toolName),
+    getToolkitNameByOpenAIToolName(toolName),
   );
-  const authProviderName = authProvider?.name ?? toolInvocation.toolName;
+  const authProviderName = authProvider?.name ?? toolName;
   const Icon = authProvider?.icon ?? LockIcon;
 
   return (
@@ -32,7 +33,7 @@ export const ToolArcadeAuthorizationLoading = ({
         <p className="text-xs text-muted-foreground">
           Please wait while we establish a secure connection
         </p>
-        {Object.keys(args).length > 0 && (
+        {Object.keys(args as object).length > 0 && (
           <div className="w-full p-2 bg-muted rounded-lg">
             <div className="flex items-center justify-between mb-1">
               <h4 className="text-xs font-medium">Tool Arguments:</h4>

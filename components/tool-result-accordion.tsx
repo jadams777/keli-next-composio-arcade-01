@@ -7,7 +7,7 @@ import {
 import { motion } from 'framer-motion';
 import { Wrench, Table, Code } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { ToolInvocation } from 'ai';
+import type { ToolUIPart } from 'ai';
 import { useState } from 'react';
 import {
   Select,
@@ -20,7 +20,7 @@ import { getToolkitIconByToolName } from './icons/utils';
 
 export function ToolResultAccordion({
   toolInvocation,
-}: { toolInvocation: ToolInvocation }) {
+}: { toolInvocation: ToolUIPart }) {
   const [view, setView] = useState<'code' | 'table'>('table');
 
   const renderContent = () => {
@@ -39,23 +39,25 @@ export function ToolResultAccordion({
               )}
             >
               <code className="text-wrap break-words whitespace-pre-wrap">
-                {JSON.stringify(toolInvocation.args, null, 2)}
+                {JSON.stringify('args' in toolInvocation ? toolInvocation.args : {}, null, 2)}
               </code>
             </pre>
           </div>
-          {toolInvocation.state === 'result' && (
+          {toolInvocation.state === 'output-available' && (
             <div>
               <h4 className="text-xs font-medium text-muted-foreground mb-1.5">
                 Response
               </h4>
               <pre className="bg-muted/50 p-3 rounded-md overflow-x-auto font-mono text-xs border border-border/50">
                 <code className="text-wrap break-words whitespace-pre-wrap">
-                  {typeof toolInvocation.result === 'string' &&
-                  toolInvocation.result.trim().startsWith('{')
-                    ? JSON.stringify(JSON.parse(toolInvocation.result), null, 2)
-                    : typeof toolInvocation.result === 'object'
-                      ? JSON.stringify(toolInvocation.result, null, 2)
-                      : toolInvocation.result}
+                  {String(
+                    toolInvocation.output && typeof toolInvocation.output === 'string' &&
+                    toolInvocation.output.trim().startsWith('{')
+                      ? JSON.stringify(JSON.parse(toolInvocation.output), null, 2)
+                      : toolInvocation.output && typeof toolInvocation.output === 'object'
+                        ? JSON.stringify(toolInvocation.output, null, 2)
+                        : toolInvocation.output || 'No output'
+                  )}
                 </code>
               </pre>
             </div>
@@ -66,13 +68,13 @@ export function ToolResultAccordion({
 
     // Table view
     const result =
-      toolInvocation.state === 'result'
-        ? typeof toolInvocation.result === 'string' &&
-          toolInvocation.result.trim().startsWith('{')
-          ? JSON.parse(toolInvocation.result)
-          : typeof toolInvocation.result === 'object'
-            ? toolInvocation.result
-            : { value: toolInvocation.result }
+      toolInvocation.state === 'output-available' && toolInvocation.output
+        ? typeof toolInvocation.output === 'string' &&
+          toolInvocation.output.trim().startsWith('{')
+          ? JSON.parse(toolInvocation.output)
+          : typeof toolInvocation.output === 'object'
+            ? toolInvocation.output
+            : { value: toolInvocation.output }
         : null;
 
     return (
@@ -84,7 +86,7 @@ export function ToolResultAccordion({
           <div className="bg-muted/50 p-3 rounded-md border border-border/50">
             <table className="w-full text-xs">
               <tbody>
-                {Object.entries(toolInvocation.args).map(([key, value]) => (
+                {Object.entries('args' in toolInvocation ? toolInvocation.args as object : {}).map(([key, value]) => (
                   <tr
                     key={key}
                     className="border-b border-border/50 last:border-0"
@@ -135,7 +137,8 @@ export function ToolResultAccordion({
     );
   };
 
-  const ToolIcon = getToolkitIconByToolName(toolInvocation.toolName);
+  const toolName = 'toolName' in toolInvocation ? (toolInvocation.toolName as string) : '';
+  const ToolIcon = getToolkitIconByToolName(toolName);
 
   return (
     <motion.div
@@ -160,7 +163,7 @@ export function ToolResultAccordion({
               <AccordionTrigger className="pt-1 pb-0 hover:no-underline text-muted-foreground hover:text-foreground transition-colors">
                 <div className="flex items-center justify-between gap-2 text-xs mr-3 w-full">
                   <span className="font-mono">
-                    Calling tool {toolInvocation.toolName}
+                    Calling tool {toolName}
                   </span>
                   {ToolIcon && <ToolIcon className="size-4" />}
                 </div>

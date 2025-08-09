@@ -1,11 +1,11 @@
 import { useRef, useCallback, useState, useLayoutEffect } from 'react';
-import type { ToolInvocation } from 'ai';
+import type { ToolUIPart } from 'ai';
 import { useDebounceCallback } from 'usehooks-ts';
 import type { AuthorizationResponse } from '@arcadeai/arcadejs/resources/shared.mjs';
 import { useToolExecutionApi } from '@/lib/arcade/hooks/use-tool-execution-api';
 
 type UseToolExecutionProps = {
-  toolInvocation: ToolInvocation;
+  toolInvocation: ToolUIPart;
   addToolResult: ({
     toolCallId,
     result,
@@ -23,7 +23,8 @@ export const useToolExecution = ({
   setAuthResponse,
   needsHumanInTheLoop,
 }: UseToolExecutionProps) => {
-  const { args, toolName } = toolInvocation;
+  const args = 'args' in toolInvocation ? toolInvocation.args : undefined;
+  const toolName = 'toolName' in toolInvocation ? toolInvocation.toolName as string : '';
   const hasStartedChecking = useRef<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
 

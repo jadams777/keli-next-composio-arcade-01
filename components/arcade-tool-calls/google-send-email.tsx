@@ -23,11 +23,11 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import GoogleIcon from '@/components/icons/google';
-import type { ToolInvocation } from 'ai';
+import type { ToolUIPart } from 'ai';
 import { useToolExecutionApi } from '@/lib/arcade/hooks/use-tool-execution-api';
 
 type GoogleSendEmailProps = {
-  toolInvocation: ToolInvocation;
+  toolInvocation: ToolUIPart;
   addToolResult: ({
     toolCallId,
     result,
@@ -55,18 +55,18 @@ export const GoogleSendEmail = ({
   toolInvocation,
   addToolResult,
 }: GoogleSendEmailProps) => {
-  const { args } = toolInvocation;
+  const args = 'args' in toolInvocation ? toolInvocation.args : {};
   const { executeTool } = useToolExecutionApi();
-  const [showCcBcc, setShowCcBcc] = useState(!!args.cc || !!args.bcc);
+  const [showCcBcc, setShowCcBcc] = useState(!!(args as any)?.cc || !!(args as any)?.bcc);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      subject: args.subject,
-      body: args.body,
-      recipient: args.recipient,
-      cc: args.cc || '',
-      bcc: args.bcc || '',
+      subject: (args as any)?.subject || '',
+      body: (args as any)?.body || '',
+      recipient: (args as any)?.recipient || '',
+      cc: (args as any)?.cc || '',
+      bcc: (args as any)?.bcc || '',
     },
   });
 

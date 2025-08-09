@@ -174,7 +174,7 @@ export function FlightFilters({
               <div className="px-2">
                 <Slider
                   value={[minPrice, maxPrice]}
-                  onValueChange={([min, max]) => {
+                  onValueChange={([min, max]: number[]) => {
                     setMinPrice(min);
                     setMaxPrice(max);
                   }}
@@ -220,7 +220,7 @@ export function FlightFilters({
               <div className="px-2">
                 <Slider
                   value={[minDuration, maxDuration]}
-                  onValueChange={([min, max]) => {
+                  onValueChange={([min, max]: number[]) => {
                     setMinDuration(min);
                     setMaxDuration(max);
                   }}

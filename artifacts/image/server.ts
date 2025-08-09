@@ -4,14 +4,12 @@ import { experimental_generateImage } from 'ai';
 
 export const imageDocumentHandler = createDocumentHandler<'image'>({
   kind: 'image',
-  onCreateDocument: async ({ title, dataStream, initialContent }) => {
+  onCreateDocument: async ({ title, dataStream }) => {
     let draftContent = '';
 
     const { image } = await experimental_generateImage({
       model: myProvider.imageModel('small-model'),
-      prompt: initialContent
-        ? `Title: ${title}\n\nContext/Description: ${initialContent}\n\nGenerate an image that represents this content.`
-        : title,
+      prompt: title,
       n: 1,
     });
 

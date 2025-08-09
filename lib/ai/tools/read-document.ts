@@ -1,18 +1,18 @@
-import type { DataStreamWriter } from 'ai';
+import { tool, type UIMessageStreamWriter } from 'ai';
 import type { Session } from 'next-auth';
 import { z } from 'zod';
 import { getDocumentById } from '@/lib/db/queries';
-import { tool } from 'ai';
+import type { ChatMessage } from '@/lib/types';
 
 interface ReadDocumentProps {
   session: Session;
-  dataStream: DataStreamWriter;
+  dataStream: UIMessageStreamWriter<ChatMessage>;
 }
 
 export const readDocument = ({ session, dataStream }: ReadDocumentProps) =>
   tool({
     description: 'Read the content of a document by its ID.',
-    parameters: z.object({
+    inputSchema: z.object({
       id: z.string().describe('The ID of the document to read'),
     }),
     execute: async ({ id }) => {

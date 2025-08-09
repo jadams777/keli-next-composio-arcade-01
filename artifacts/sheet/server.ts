@@ -6,15 +6,13 @@ import { z } from 'zod';
 
 export const sheetDocumentHandler = createDocumentHandler<'sheet'>({
   kind: 'sheet',
-  onCreateDocument: async ({ title, dataStream, initialContent }) => {
+  onCreateDocument: async ({ title, dataStream }) => {
     let draftContent = '';
 
     const { fullStream } = streamObject({
       model: myProvider.languageModel('artifact-model'),
       system: sheetPrompt,
-      prompt: initialContent
-        ? `Title: ${title}\n\nInitial Content:\n${initialContent}\n\n`
-        : title,
+      prompt: title,
       schema: z.object({
         csv: z.string().describe('CSV data'),
       }),

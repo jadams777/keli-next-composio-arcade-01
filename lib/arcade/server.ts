@@ -121,7 +121,7 @@ class ArcadeServer {
         const needsAuth = Boolean(arcadeTool.requirements?.authorization);
         if (formattedTool) {
           tools[formattedTool.function.name] = {
-            parameters: jsonSchema(formattedTool.function.parameters),
+            inputSchema: jsonSchema(formattedTool.function.parameters),
             description: formattedTool.function.description,
             execute: needsAuth
               ? undefined

@@ -1,4 +1,4 @@
-import type { ToolInvocation } from 'ai';
+import type { ToolUIPart } from 'ai';
 import { Card, CardContent } from './ui/card';
 import { AlertCircle } from 'lucide-react';
 
@@ -6,10 +6,10 @@ export const ToolArcadeError = ({
   toolInvocation,
   error,
 }: {
-  toolInvocation: ToolInvocation;
+  toolInvocation: ToolUIPart;
   error: string;
 }) => {
-  const { args } = toolInvocation;
+  const args = 'args' in toolInvocation ? toolInvocation.args : {};
 
   return (
     <Card>
@@ -21,7 +21,7 @@ export const ToolArcadeError = ({
           </div>
         </div>
         <p className="text-xs text-destructive mb-2">Error Message: {error}</p>
-        {Object.keys(args).length > 0 && (
+        {Object.keys(args as object).length > 0 && (
           <div className="w-full p-2 bg-muted rounded-lg">
             <div className="flex items-center justify-between mb-1">
               <h4 className="text-xs font-medium">Tool Arguments:</h4>

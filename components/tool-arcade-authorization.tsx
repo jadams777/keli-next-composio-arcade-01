@@ -1,7 +1,7 @@
 import { getAuthProviderByProviderId } from '@/lib/arcade/auth-providers';
 import { cn } from '@/lib/utils';
 import type { AuthorizationResponse } from '@arcadeai/arcadejs/resources/shared.mjs';
-import type { ToolInvocation } from 'ai';
+import type { ToolUIPart } from 'ai';
 import { AlertCircle, CheckCircle2, LockIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useRef, useLayoutEffect } from 'react';
@@ -16,7 +16,7 @@ import {
 } from './arcade-tool-calls/tool-with-human-in-the-loop';
 
 type ToolArcadeAuthorizationProps = {
-  toolInvocation: ToolInvocation;
+  toolInvocation: ToolUIPart;
   addToolResult: ({
     toolCallId,
     result,
@@ -30,9 +30,10 @@ export const ToolArcadeAuthorization = ({
   toolInvocation,
   addToolResult,
 }: ToolArcadeAuthorizationProps) => {
-  const { args } = toolInvocation;
+  const args = 'args' in toolInvocation ? toolInvocation.args : {};
+  const toolName = 'toolName' in toolInvocation ? (toolInvocation.toolName as string) : '';
   const needsHumanInTheLoop = ARCADE_TOOLS_WITH_HUMAN_IN_THE_LOOP.includes(
-    toolInvocation.toolName,
+    toolName,
   );
   const windowOpened = useRef<boolean>(false);
   const [authResponse, setAuthResponse] =
@@ -165,9 +166,9 @@ export const ToolArcadeAuthorization = ({
         </CardHeader>
 
         <CardContent>
-          {args.authInfo.url && (
+          {(args as any)?.authInfo?.url && (
             <Link
-              href={args.authInfo.url}
+              href={(args as any).authInfo.url}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full block"

@@ -1,6 +1,6 @@
 import { DocumentPreview } from './document-preview';
 
-import type { ToolInvocation } from 'ai';
+import type { ToolUIPart } from 'ai';
 import { Weather } from './weather';
 import { DocumentToolResult } from './document';
 import { ToolResultAccordion } from './tool-result-accordion';
@@ -8,26 +8,27 @@ import OneWayFlightMessage from './arcade-tool-calls/flights/search-search-one-w
 import RoundtripFlightMessage from './arcade-tool-calls/flights/search-search-roundtrip-flights';
 
 type ToolResultProps = {
-  toolInvocation: Extract<ToolInvocation, { state: 'result' }>;
+  toolInvocation: Extract<ToolUIPart, { state: 'output-available' }>;
   isReadonly: boolean;
 };
 
 export function ToolResult({ toolInvocation, isReadonly }: ToolResultProps) {
-  const { result, toolName } = toolInvocation;
+  const { output: result } = toolInvocation;
+  const toolName = 'toolName' in toolInvocation ? (toolInvocation.toolName as string) : '';
 
   if (toolName === 'getWeather') {
-    return <Weather weatherAtLocation={result} />;
+    return <Weather weatherAtLocation={result as any} />;
   }
 
   if (toolName === 'createDocument') {
-    return <DocumentPreview isReadonly={isReadonly} result={result} />;
+    return <DocumentPreview isReadonly={isReadonly} result={result as any} />;
   }
 
   if (toolName === 'updateDocument') {
     return (
       <DocumentToolResult
         type="update"
-        result={result}
+        result={result as any}
         isReadonly={isReadonly}
       />
     );
@@ -37,18 +38,18 @@ export function ToolResult({ toolInvocation, isReadonly }: ToolResultProps) {
     return (
       <DocumentToolResult
         type="request-suggestions"
-        result={result}
+        result={result as any}
         isReadonly={isReadonly}
       />
     );
   }
 
-  if (toolName === 'Search_SearchOneWayFlights' && result?.output?.value) {
-    return <OneWayFlightMessage data={result.output.value} />;
+  if (toolName === 'Search_SearchOneWayFlights' && (result as any)?.output?.value) {
+    return <OneWayFlightMessage data={(result as any).output.value} />;
   }
 
-  if (toolName === 'Search_SearchRoundtripFlights' && result?.output?.value) {
-    return <RoundtripFlightMessage data={result.output.value} />;
+  if (toolName === 'Search_SearchRoundtripFlights' && (result as any)?.output?.value) {
+    return <RoundtripFlightMessage data={(result as any).output.value} />;
   }
 
   return <ToolResultAccordion toolInvocation={toolInvocation} />;

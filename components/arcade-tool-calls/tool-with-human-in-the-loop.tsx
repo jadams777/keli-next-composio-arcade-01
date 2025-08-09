@@ -1,4 +1,4 @@
-import type { ToolInvocation } from 'ai';
+import type { ToolUIPart } from 'ai';
 import { SlackSendDmToUser } from './slack-send-dm-to-user';
 import { GoogleSendEmail } from './google-send-email';
 
@@ -10,13 +10,13 @@ export const ToolWithHumanInTheLoop = ({
   toolInvocation,
   addToolResult,
 }: {
-  toolInvocation: ToolInvocation;
+  toolInvocation: ToolUIPart;
   addToolResult: ({
     toolCallId,
     result,
   }: { toolCallId: string; result: any }) => void;
 }) => {
-  const { toolName } = toolInvocation;
+  const toolName = 'toolName' in toolInvocation ? toolInvocation.toolName : '';
 
   if (toolName === 'Slack_SendDmToUser') {
     return (
