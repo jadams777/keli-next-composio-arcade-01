@@ -3,10 +3,11 @@ import { imageDocumentHandler } from '@/artifacts/image/server';
 import { sheetDocumentHandler } from '@/artifacts/sheet/server';
 import { textDocumentHandler } from '@/artifacts/text/server';
 import type { ArtifactKind } from '@/components/artifact';
-import type { DataStreamWriter } from 'ai';
 import type { Document } from '../db/schema';
 import { saveDocument } from '../db/queries';
 import type { Session } from 'next-auth';
+import type { UIMessageStreamWriter } from 'ai';
+import type { ChatMessage } from '../types';
 
 export interface SaveDocumentProps {
   id: string;
@@ -19,22 +20,21 @@ export interface SaveDocumentProps {
 export interface CreateDocumentCallbackProps {
   id: string;
   title: string;
-  dataStream: DataStreamWriter;
-  initialContent?: string;
+  dataStream: UIMessageStreamWriter<ChatMessage>;
   session: Session;
 }
 
 export interface UpdateDocumentCallbackProps {
   document: Document;
   description: string;
-  dataStream: DataStreamWriter;
+  dataStream: UIMessageStreamWriter<ChatMessage>;
   session: Session;
 }
 
 export interface DocumentHandler<T = ArtifactKind> {
   kind: T;
-  onCreateDocument: (args: CreateDocumentCallbackProps) => Promise<string>;
-  onUpdateDocument: (args: UpdateDocumentCallbackProps) => Promise<string>;
+  onCreateDocument: (args: CreateDocumentCallbackProps) => Promise<void>;
+  onUpdateDocument: (args: UpdateDocumentCallbackProps) => Promise<void>;
 }
 
 export function createDocumentHandler<T extends ArtifactKind>(config: {
@@ -50,7 +50,6 @@ export function createDocumentHandler<T extends ArtifactKind>(config: {
         title: args.title,
         dataStream: args.dataStream,
         session: args.session,
-        initialContent: args.initialContent,
       });
 
       if (args.session?.user?.id) {
@@ -63,7 +62,7 @@ export function createDocumentHandler<T extends ArtifactKind>(config: {
         });
       }
 
-      return draftContent;
+      return;
     },
     onUpdateDocument: async (args: UpdateDocumentCallbackProps) => {
       const draftContent = await config.onUpdateDocument({
@@ -83,7 +82,7 @@ export function createDocumentHandler<T extends ArtifactKind>(config: {
         });
       }
 
-      return draftContent;
+      return;
     },
   };
 }

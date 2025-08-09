@@ -1,136 +1,172 @@
 import {
-  type UIMessage,
-  appendResponseMessages,
-  createDataStreamResponse,
+  convertToModelMessages,
+  createUIMessageStream,
+  JsonToSseTransformStream,
   smoothStream,
+  stepCountIs,
   streamText,
 } from 'ai';
-import { auth } from '@/app/(auth)/auth';
-import { systemPrompt } from '@/lib/ai/prompts';
+import { auth, type UserType } from '@/app/(auth)/auth';
+import { type RequestHints, systemPrompt } from '@/lib/ai/prompts';
 import {
+  createStreamId,
   deleteChatById,
   getChatById,
+  getMessageCountByUserId,
+  getMessagesByChatId,
   saveChat,
   saveMessages,
 } from '@/lib/db/queries';
-import {
-  generateUUID,
-  getMostRecentUserMessage,
-  getTrailingMessageId,
-} from '@/lib/utils';
+import { convertToUIMessages, generateUUID } from '@/lib/utils';
 import { generateTitleFromUserMessage } from '../../actions';
 import { createDocument } from '@/lib/ai/tools/create-document';
 import { updateDocument } from '@/lib/ai/tools/update-document';
 import { requestSuggestions } from '@/lib/ai/tools/request-suggestions';
 import { getWeather } from '@/lib/ai/tools/get-weather';
-import { readDocument } from '@/lib/ai/tools/read-document';
 import { isProductionEnvironment } from '@/lib/constants';
 import { myProvider } from '@/lib/ai/providers';
-import { arcadeServer } from '@/lib/arcade/server';
-import { MAX_TOOLKITS } from '@/lib/arcade/utils';
+import { entitlementsByUserType } from '@/lib/ai/entitlements';
+import { postRequestBodySchema, type PostRequestBody } from './schema';
+import { geolocation } from '@vercel/functions';
+import {
+  createResumableStreamContext,
+  type ResumableStreamContext,
+} from 'resumable-stream';
+import { after } from 'next/server';
+import { ChatSDKError } from '@/lib/errors';
+import type { ChatMessage } from '@/lib/types';
+import type { ChatModel } from '@/lib/ai/models';
+import type { VisibilityType } from '@/components/visibility-selector';
 
 export const maxDuration = 60;
 
+let globalStreamContext: ResumableStreamContext | null = null;
+
+export function getStreamContext() {
+  if (!globalStreamContext) {
+    try {
+      globalStreamContext = createResumableStreamContext({
+        waitUntil: after,
+      });
+    } catch (error: any) {
+      if (error.message.includes('REDIS_URL')) {
+        console.log(
+          ' > Resumable streams are disabled due to missing REDIS_URL',
+        );
+      } else {
+        console.error(error);
+      }
+    }
+  }
+
+  return globalStreamContext;
+}
+
 export async function POST(request: Request) {
+  let requestBody: PostRequestBody;
+
+  try {
+    const json = await request.json();
+    requestBody = postRequestBodySchema.parse(json);
+  } catch (_) {
+    return new ChatSDKError('bad_request:api').toResponse();
+  }
+
   try {
     const {
       id,
-      messages,
+      message,
       selectedChatModel,
-      selectedToolkits,
+      selectedVisibilityType,
     }: {
       id: string;
-      messages: Array<UIMessage>;
-      selectedChatModel: string;
-      selectedToolkits: string[];
-    } = await request.json();
+      message: ChatMessage;
+      selectedChatModel: ChatModel['id'];
+      selectedVisibilityType: VisibilityType;
+    } = requestBody;
 
     const session = await auth();
 
-    if (!session || !session.user || !session.user.id) {
-      return new Response('Unauthorized', { status: 401 });
+    if (!session?.user) {
+      return new ChatSDKError('unauthorized:chat').toResponse();
     }
 
-    const userMessage = getMostRecentUserMessage(messages);
+    const userType: UserType = session.user.type;
 
-    if (!userMessage) {
-      return new Response('No user message found', { status: 400 });
-    }
+    const messageCount = await getMessageCountByUserId({
+      id: session.user.id,
+      differenceInHours: 24,
+    });
 
-    if (selectedToolkits.length > MAX_TOOLKITS) {
-      return new Response(
-        `You can only select up to ${MAX_TOOLKITS} toolkits at a time`,
-        { status: 400 },
-      );
+    if (messageCount > entitlementsByUserType[userType].maxMessagesPerDay) {
+      return new ChatSDKError('rate_limit:chat').toResponse();
     }
 
     const chat = await getChatById({ id });
 
     if (!chat) {
       const title = await generateTitleFromUserMessage({
-        message: userMessage,
+        message,
       });
 
-      await saveChat({ id, userId: session.user.id, title });
+      await saveChat({
+        id,
+        userId: session.user.id,
+        title,
+        visibility: selectedVisibilityType,
+      });
     } else {
       if (chat.userId !== session.user.id) {
-        return new Response('Unauthorized', { status: 401 });
+        return new ChatSDKError('forbidden:chat').toResponse();
       }
     }
 
-    const lastMessage = messages[messages.length - 1];
-    if (lastMessage.role === 'assistant' && lastMessage.parts.length > 0) {
-      for (const part of lastMessage.parts) {
-        if (
-          part.type === 'tool-invocation' &&
-          part.toolInvocation.state === 'result'
-        ) {
-          await saveMessages({
-            messages: [
-              {
-                chatId: id,
-                id: lastMessage.id,
-                role: lastMessage.role,
-                parts: lastMessage.parts,
-                attachments: lastMessage.experimental_attachments ?? [],
-                createdAt: new Date(),
-              },
-            ],
-          });
-        }
-      }
-    } else {
-      await saveMessages({
-        messages: [
-          {
-            chatId: id,
-            id: userMessage.id,
-            role: 'user',
-            parts: userMessage.parts,
-            attachments: userMessage.experimental_attachments ?? [],
-            createdAt: new Date(),
-          },
-        ],
-      });
-    }
+    const messagesFromDb = await getMessagesByChatId({ id });
+    const uiMessages = [...convertToUIMessages(messagesFromDb), message];
 
-    const arcadeTools =
-      (await arcadeServer?.getToolsByToolkits({
-        userId: session.user.id,
-        toolkits: selectedToolkits,
-      })) ?? {};
+    const { longitude, latitude, city, country } = geolocation(request);
 
-    return createDataStreamResponse({
-      execute: (dataStream) => {
+    const requestHints: RequestHints = {
+      longitude,
+      latitude,
+      city,
+      country,
+    };
+
+    await saveMessages({
+      messages: [
+        {
+          chatId: id,
+          id: message.id,
+          role: 'user',
+          parts: message.parts,
+          attachments: [],
+          createdAt: new Date(),
+        },
+      ],
+    });
+
+    const streamId = generateUUID();
+    await createStreamId({ streamId, chatId: id });
+
+    const stream = createUIMessageStream({
+      execute: ({ writer: dataStream }) => {
         const result = streamText({
           model: myProvider.languageModel(selectedChatModel),
-          system: systemPrompt({ selectedChatModel }),
-          messages,
-          maxSteps: 5,
+          system: systemPrompt({ selectedChatModel, requestHints }),
+          messages: convertToModelMessages(uiMessages),
+          stopWhen: stepCountIs(5),
+          experimental_activeTools:
+            selectedChatModel === 'chat-model-reasoning'
+              ? []
+              : [
+                  'getWeather',
+                  'createDocument',
+                  'updateDocument',
+                  'requestSuggestions',
+                ],
           experimental_transform: smoothStream({ chunking: 'word' }),
-          experimental_generateMessageId: generateUUID,
           tools: {
-            ...arcadeTools,
             getWeather,
             createDocument: createDocument({ session, dataStream }),
             updateDocument: updateDocument({ session, dataStream }),
@@ -138,82 +174,6 @@ export async function POST(request: Request) {
               session,
               dataStream,
             }),
-            readDocument: readDocument({ session, dataStream }),
-          },
-          onFinish: async ({ response }) => {
-            if (session.user?.id) {
-              try {
-                const assistantId = getTrailingMessageId({
-                  messages: response.messages.filter(
-                    (message) => message.role === 'assistant',
-                  ),
-                });
-
-                if (!assistantId) {
-                  throw new Error('No assistant message found!');
-                }
-
-                const [, assistantMessage] = appendResponseMessages({
-                  messages: [userMessage],
-                  responseMessages: response.messages,
-                });
-
-                // When we use addToolResult, this generates a new assistant message, but we want to save it on the original message
-                // Check if the message has a tool-invocation part
-                const hasToolInvocation = assistantMessage?.parts?.some(
-                  (part) =>
-                    part.type === 'tool-invocation' &&
-                    part.toolInvocation.state === 'call',
-                );
-
-                // If the message has a tool-invocation part, and the previous message has a tool-result part at the end, we need to save on the original message
-                const lastMessageLastPart =
-                  lastMessage.parts[lastMessage.parts.length - 1];
-                if (
-                  hasToolInvocation &&
-                  lastMessage.role === 'assistant' &&
-                  lastMessage.parts.length > 0 &&
-                  lastMessageLastPart.type === 'tool-invocation' &&
-                  lastMessageLastPart.toolInvocation.state === 'result'
-                ) {
-                  const toolInvocationPart = assistantMessage?.parts?.find(
-                    (part) => part.type === 'tool-invocation',
-                  );
-                  if (!toolInvocationPart) {
-                    return;
-                  }
-                  const parts = lastMessage.parts.concat(toolInvocationPart);
-                  await saveMessages({
-                    messages: [
-                      {
-                        id: lastMessage.id,
-                        chatId: id,
-                        role: lastMessage.role,
-                        parts,
-                        attachments: lastMessage.experimental_attachments ?? [],
-                        createdAt: new Date(),
-                      },
-                    ],
-                  });
-                  return;
-                }
-                await saveMessages({
-                  messages: [
-                    {
-                      id: assistantMessage.id,
-                      chatId: id,
-                      role: assistantMessage.role,
-                      parts: assistantMessage.parts,
-                      attachments:
-                        assistantMessage.experimental_attachments ?? [],
-                      createdAt: new Date(),
-                    },
-                  ],
-                });
-              } catch (_) {
-                console.error('Failed to save chat');
-              }
-            }
           },
           experimental_telemetry: {
             isEnabled: isProductionEnvironment,
@@ -223,22 +183,45 @@ export async function POST(request: Request) {
 
         result.consumeStream();
 
-        result.mergeIntoDataStream(dataStream, {
-          sendReasoning: true,
+        dataStream.merge(
+          result.toUIMessageStream({
+            sendReasoning: true,
+          }),
+        );
+      },
+      generateId: generateUUID,
+      onFinish: async ({ messages }) => {
+        await saveMessages({
+          messages: messages.map((message) => ({
+            id: message.id,
+            role: message.role,
+            parts: message.parts,
+            createdAt: new Date(),
+            attachments: [],
+            chatId: id,
+          })),
         });
       },
-      onError: (error) => {
-        console.error('Error:', error);
-        return error instanceof Error
-          ? JSON.stringify(error)
-          : 'Oops, an error occured!';
+      onError: () => {
+        return 'Oops, an error occurred!';
       },
     });
+
+    const streamContext = getStreamContext();
+
+    if (streamContext) {
+      return new Response(
+        await streamContext.resumableStream(streamId, () =>
+          stream.pipeThrough(new JsonToSseTransformStream()),
+        ),
+      );
+    } else {
+      return new Response(stream.pipeThrough(new JsonToSseTransformStream()));
+    }
   } catch (error) {
-    console.error('Error in chat route', error);
-    return new Response('An error occurred while processing your request!', {
-      status: 404,
-    });
+    if (error instanceof ChatSDKError) {
+      return error.toResponse();
+    }
   }
 }
 
@@ -247,28 +230,22 @@ export async function DELETE(request: Request) {
   const id = searchParams.get('id');
 
   if (!id) {
-    return new Response('Not Found', { status: 404 });
+    return new ChatSDKError('bad_request:api').toResponse();
   }
 
   const session = await auth();
 
-  if (!session || !session.user) {
-    return new Response('Unauthorized', { status: 401 });
+  if (!session?.user) {
+    return new ChatSDKError('unauthorized:chat').toResponse();
   }
 
-  try {
-    const chat = await getChatById({ id });
+  const chat = await getChatById({ id });
 
-    if (chat.userId !== session.user.id) {
-      return new Response('Unauthorized', { status: 401 });
-    }
-
-    await deleteChatById({ id });
-
-    return new Response('Chat deleted', { status: 200 });
-  } catch (error) {
-    return new Response('An error occurred while processing your request!', {
-      status: 500,
-    });
+  if (chat.userId !== session.user.id) {
+    return new ChatSDKError('forbidden:chat').toResponse();
   }
+
+  const deletedChat = await deleteChatById({ id });
+
+  return Response.json(deletedChat, { status: 200 });
 }

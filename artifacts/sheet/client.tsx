@@ -1,5 +1,11 @@
 import { Artifact } from '@/components/create-artifact';
-import { CopyIcon, RedoIcon, UndoIcon } from '@/components/icons';
+import {
+  CopyIcon,
+  LineChartIcon,
+  RedoIcon,
+  SparklesIcon,
+  UndoIcon,
+} from '@/components/icons';
 import { SpreadsheetEditor } from '@/components/sheet-editor';
 import { parse, unparse } from 'papaparse';
 import { toast } from 'sonner';
@@ -11,10 +17,10 @@ export const sheetArtifact = new Artifact<'sheet', Metadata>({
   description: 'Useful for working with spreadsheets',
   initialize: async () => {},
   onStreamPart: ({ setArtifact, streamPart }) => {
-    if (streamPart.type === 'sheet-delta') {
+    if (streamPart.type === 'data-sheetDelta') {
       setArtifact((draftArtifact) => ({
         ...draftArtifact,
-        content: streamPart.content as string,
+        content: streamPart.data,
         isVisible: true,
         status: 'streaming',
       }));
@@ -84,26 +90,32 @@ export const sheetArtifact = new Artifact<'sheet', Metadata>({
     },
   ],
   toolbar: [
-    // {
-    //   description: 'Format and clean data',
-    //   icon: <SparklesIcon />,
-    //   onClick: ({ appendMessage }) => {
-    //     appendMessage({
-    //       role: 'user',
-    //       content: 'Can you please format and clean the data?',
-    //     });
-    //   },
-    // },
-    // {
-    //   description: 'Analyze and visualize data',
-    //   icon: <LineChartIcon />,
-    //   onClick: ({ appendMessage }) => {
-    //     appendMessage({
-    //       role: 'user',
-    //       content:
-    //         'Can you please analyze and visualize the data by creating a new code artifact in python?',
-    //     });
-    //   },
-    // },
+    {
+      description: 'Format and clean data',
+      icon: <SparklesIcon />,
+      onClick: ({ sendMessage }) => {
+        sendMessage({
+          role: 'user',
+          parts: [
+            { type: 'text', text: 'Can you please format and clean the data?' },
+          ],
+        });
+      },
+    },
+    {
+      description: 'Analyze and visualize data',
+      icon: <LineChartIcon />,
+      onClick: ({ sendMessage }) => {
+        sendMessage({
+          role: 'user',
+          parts: [
+            {
+              type: 'text',
+              text: 'Can you please analyze and visualize the data by creating a new code artifact in python?',
+            },
+          ],
+        });
+      },
+    },
   ],
 });

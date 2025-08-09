@@ -25,12 +25,7 @@ const getActionText = (
 
 interface DocumentToolResultProps {
   type: 'create' | 'update' | 'request-suggestions';
-  result: {
-    id: string;
-    title: string;
-    kind: ArtifactKind;
-    documentContent?: string;
-  };
+  result: { id: string; title: string; kind: ArtifactKind };
   isReadonly: boolean;
 }
 
@@ -93,10 +88,10 @@ export const DocumentToolResult = memo(PureDocumentToolResult, () => true);
 
 interface DocumentToolCallProps {
   type: 'create' | 'update' | 'request-suggestions';
-  args: {
-    title: string;
-    initialContent?: string;
-  };
+  args:
+    | { title: string; kind: ArtifactKind } // for create
+    | { id: string; description: string } // for update
+    | { documentId: string }; // for request-suggestions
   isReadonly: boolean;
 }
 
@@ -147,7 +142,15 @@ function PureDocumentToolCall({
         </div>
 
         <div className="text-left">
-          {`${getActionText(type, 'present')} ${args.title ? `"${args.title}"` : ''}`}
+          {`${getActionText(type, 'present')} ${
+            type === 'create' && 'title' in args && args.title
+              ? `"${args.title}"`
+              : type === 'update' && 'description' in args
+                ? `"${args.description}"`
+                : type === 'request-suggestions'
+                  ? 'for document'
+                  : ''
+          }`}
         </div>
       </div>
 
